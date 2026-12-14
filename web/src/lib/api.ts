@@ -11,7 +11,8 @@ export interface Status {
 	setup_done: boolean;
 	immich_url: string | null;
 	prefill_url: string | null;
-	auth_mode: 'immich' | 'apikey';
+	/** Which sign-in options the server offers: both (default), or only one. */
+	auth_mode: 'immich' | 'apikey' | 'both';
 	user: User | null;
 	region: string;
 	/** Text margins for printing, in millimetres. */

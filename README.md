@@ -6,13 +6,16 @@ Kinfolio is a small self-hosted web app for homelabs that already run [Immich](h
 
 ![Three wall calendars made with Kinfolio: a lighthouse cover, October and April](docs/screenshots/hero.webp)
 
+> [!NOTE]
+> **This is a fork of [Rexeh/kinfolio](https://github.com/Rexeh/kinfolio)** that adds signing in with a read-only Immich API key (alongside email and password), US federal holidays, and a Sunday week start for US calendars. The ready-made image in the install steps below is the original, without these changes. To run this version, clone this repository and replace the `image:` line in `docker-compose.yml` with `build: .`, then run `docker compose up -d --build`. Compiling takes a while and needs a few GB of free memory.
+
 - **Every birthday, once.** Add a date one time and it's on every calendar, with the age worked out for that year.
 - **Your own photos.** Browse Immich by month, album or person, or describe what you're after.
 - **Made for paper.** A5, A4 or A3, with print margins, bleed and a check for photos that would print blurry.
 - **Tiny.** One 21 MB container that idles at about 5 MB of memory. [See the numbers](#a-small-footprint).
 
 > [!IMPORTANT]
-> **Kinfolio is built for your home network, not the public internet.** You sign in with your Immich email and password, so don't forward a port to it. To use it away from home, go through a VPN such as WireGuard or Tailscale. See [Security](#security).
+> **Kinfolio is built for your home network, not the public internet.** You sign in with your Immich email and password, or an Immich API key, so don't forward a port to it. To use it away from home, go through a VPN such as WireGuard or Tailscale. See [Security](#security).
 
 ## A look around
 
@@ -20,7 +23,7 @@ Kinfolio is a small self-hosted web app for homelabs that already run [Immich](h
 
 Birthdays, anniversaries, things that happen every year and one-offs. Give each person a colour, and change the wording for a single year if it's a big one ("Jean's 80th party"). You can import dates from a CSV or JSON file, and export them again.
 
-UK bank holidays are filled in for England and Wales, Scotland or Northern Ireland, along with days such as Mother's Day, Pancake Day and the clocks changing. You can turn either set off.
+US federal holidays are filled in by default (New Year's Day through Christmas, with Juneteenth from 2021), along with days such as Mother's Day, Father's Day and daylight saving changes. Each holiday is printed on its real date. You can switch to UK bank holidays for England and Wales, Scotland or Northern Ireland in Settings, and turn either set off. New calendars start the week on Sunday for the US and on Monday for the UK.
 
 ![The Key dates page, with birthdays grouped by month](docs/screenshots/dates.webp)
 
@@ -112,7 +115,7 @@ You need:
 
 3. Open `http://your-server:8095`. Enter the code and your Immich address, which is usually `http://immich_server:2283` when both run on the same Docker host.
 
-4. Sign in with your Immich email and password, then press **New calendar**.
+4. Sign in, then press **New calendar**. You can use your Immich email and password, **or** paste a read-only Immich API key (Account Settings → API Keys) with these permissions: `user.read`, `album.read`, `asset.read`, `asset.view`, `asset.download` and `person.read`. With a key, Kinfolio never sees your password.
 
 If Immich runs on another machine, leave out both `networks` sections and use the address you open Immich with.
 
@@ -126,6 +129,7 @@ None of these are required.
 | `ALLOWED_IMMICH_USERS` | The email addresses that may sign in, separated by commas. Leave it out to allow anyone with an account on your Immich. |
 | `APP_BASE_URL` | The address you open Kinfolio with. Set it if you use HTTPS: an `https://` address makes the sign-in cookie HTTPS-only. |
 | `IMMICH_URL` | Fills in the Immich address on the setup screen. |
+| `AUTH_MODE` | How people sign in: `both` (the default: an Immich account **or** a pasted API key), `immich` (email and password only) or `apikey` (API key only). |
 | `SECRET_KEY_FILE` | A file holding the secret that encrypts the stored Immich keys. If you leave it out, Kinfolio makes one in `/data`. |
 | `THUMB_CACHE_MB` | The size limit for the thumbnail cache. The default is `2048`. |
 
@@ -176,7 +180,7 @@ To cut the link, use **Settings → Disconnect from Immich**, or delete the "Kin
 
 ## Good to know
 
-- Bank holidays are UK only, and the app is in English.
+- Holidays are the United States and the UK only, and the app is in English. Paper sizes are still A5, A4 and A3: US Letter and Tabloid aren't added yet.
 - There's no calendar feed (iCal) and there are no reminder emails. This makes a calendar for the wall.
 - Photos are printed from the originals. For HEIC and RAW files, Kinfolio uses Immich's full-size JPEG, so turn on full-size images in Immich's settings if you have those.
 

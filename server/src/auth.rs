@@ -1,7 +1,7 @@
 //! First-run setup, sign-in through Immich, sessions, and app settings.
 
 use crate::immich::{self, Auth, Client, ImmichError};
-use crate::state::{self, AppState, AuthMode};
+use crate::state::{self, AppState};
 use axum::extract::{FromRequestParts, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode};
@@ -116,9 +116,9 @@ pub async fn status(State(st): State<AppState>, headers: HeaderMap) -> ApiResult
         "setup_done": url.is_some(),
         "immich_url": url,
         "prefill_url": st.cfg.immich_url_prefill,
-        "auth_mode": if st.cfg.auth_mode == AuthMode::ApiKey { "apikey" } else { "immich" },
+        "auth_mode": st.cfg.auth_mode.as_str(),
         "user": user.as_ref().map(|u| json!({ "id": u.id, "name": u.name, "email": u.email, "connected": u.key.is_some() })),
-        "region": state::get_setting(&st.db, "region").await.unwrap_or_else(|| "england-wales".into()),
+        "region": crate::events::Region::parse(&state::get_setting(&st.db, "region").await.unwrap_or_default()).as_str(),
         "margins": { "safe_mm": margins.0, "bind_safe_mm": margins.1 },
     })))
 }
@@ -200,8 +200,9 @@ pub async fn login(State(st): State<AppState>, headers: HeaderMap, jar: CookieJa
         return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "Too many attempts; wait a minute and try again".into()));
     }
     let c = client(&st).await?;
-    let (me, key) = match (st.cfg.auth_mode, &body.api_key) {
-        (AuthMode::ApiKey, Some(k)) if !k.trim().is_empty() => {
+    // A pasted API key signs in directly (when allowed); otherwise it's the email and password through Immich.
+    let (me, key) = match (st.cfg.auth_mode.allows_key(), &body.api_key) {
+        (true, Some(k)) if !k.trim().is_empty() => {
             let k = k.trim().to_string();
             let me = c.me(&Auth::Key(&k)).await.map_err(|e| match e {
                 ImmichError::Unauthorized => ApiError(StatusCode::UNAUTHORIZED, "Immich didn't accept that key".into()),
@@ -210,6 +211,9 @@ pub async fn login(State(st): State<AppState>, headers: HeaderMap, jar: CookieJa
             (me, immich::CreatedKey { id: String::new(), secret: k })
         }
         _ => {
+            if !st.cfg.auth_mode.allows_password() {
+                return Err(ApiError::bad("Paste an Immich API key to sign in"));
+            }
             let email = body.email.as_deref().unwrap_or("").trim();
             let password = body.password.as_deref().unwrap_or("");
             if email.is_empty() || password.is_empty() {

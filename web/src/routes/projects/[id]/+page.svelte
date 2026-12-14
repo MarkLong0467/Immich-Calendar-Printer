@@ -551,7 +551,7 @@
 				<button aria-pressed={project.landscape} onclick={() => update({ landscape: true })}>Landscape</button>
 			</div>
 		{/if}
-		<label class="check"><input type="checkbox" checked={project.show_holidays} onchange={(e) => setTick(e, 'show_holidays')} />Bank holidays</label>
+		<label class="check"><input type="checkbox" checked={project.show_holidays} onchange={(e) => setTick(e, 'show_holidays')} />Holidays</label>
 		<label class="check"><input type="checkbox" checked={project.show_extras} onchange={(e) => setTick(e, 'show_extras')} />Other days (Mother's Day, clocks change, Halloween…)</label>
 		<label class="check"><input type="checkbox" checked={project.bleed} onchange={(e) => setTick(e, 'bleed')} />Add 3 mm bleed for the printer</label>
 		<p class="small hint">Only tick this if your printer's guide asks for pages with bleed ({pageSize(project, true)}). If it wants plain {project.paper} pages, leave it off: Doxzoo, for example, takes plain {project.paper} and prints to the edge itself.</p>

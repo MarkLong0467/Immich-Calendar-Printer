@@ -3,7 +3,7 @@
 	import { api, errorText } from '#lib/api.ts';
 	import { session, refresh } from '#lib/session.svelte.ts';
 
-	let region = $state(session.status?.region ?? 'england-wales');
+	let region = $state(session.status?.region ?? 'us');
 	let url = $state(session.status?.immich_url ?? '');
 	let safeMm = $state(session.status?.margins.safe_mm ?? 10);
 	let bindMm = $state(session.status?.margins.bind_safe_mm ?? 22);
@@ -24,7 +24,7 @@
 		run(async () => {
 			await api('/settings', { method: 'PUT', body: { region } });
 			await refresh();
-			return 'Saved. Calendars now use these bank holidays.';
+			return 'Saved. Calendars now use these holidays.';
 		});
 
 	const saveMargins = () =>
@@ -56,14 +56,15 @@
 <main class="wrap narrow">
 	<h2>Settings</h2>
 
-	<h3>Bank holidays</h3>
+	<h3>Holidays</h3>
 	<div class="card">
 		<label>
-			Which part of the UK
+			Which holidays to print
 			<select bind:value={region} onchange={saveRegion}>
-				<option value="england-wales">England and Wales</option>
-				<option value="scotland">Scotland</option>
-				<option value="northern-ireland">Northern Ireland</option>
+				<option value="us">United States (federal holidays)</option>
+				<option value="england-wales">United Kingdom: England and Wales</option>
+				<option value="scotland">United Kingdom: Scotland</option>
+				<option value="northern-ireland">United Kingdom: Northern Ireland</option>
 			</select>
 		</label>
 	</div>
@@ -100,7 +101,7 @@
 	<div class="card">
 		<p>Signed in as {session.status?.user?.name} ({session.status?.user?.email}).</p>
 		<p class="small">
-			Disconnecting makes the calendar forget its read-only key for your Immich account and signs you out on every device. The key is removed from Immich next time you sign in, or you can remove it yourself in Immich under Account Settings → API Keys.
+			Disconnecting makes the calendar forget its read-only key for your Immich account and signs you out on every device. The key is removed from Immich next time you sign in, or you can remove it yourself in Immich under Account Settings → API Keys. If you signed in with your own API key, it stays in Immich until you delete it there.
 		</p>
 		<div class="actions"><button class="danger" onclick={disconnect}>Disconnect from Immich</button></div>
 	</div>

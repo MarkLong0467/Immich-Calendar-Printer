@@ -42,21 +42,25 @@ impl Kind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Region {
+    UnitedStates,
     EnglandWales,
     Scotland,
     NorthernIreland,
 }
 
 impl Region {
+    /// Anything unrecognised (or not set yet) means the United States.
     pub fn parse(s: &str) -> Region {
         match s {
+            "england-wales" => Region::EnglandWales,
             "scotland" => Region::Scotland,
             "northern-ireland" => Region::NorthernIreland,
-            _ => Region::EnglandWales,
+            _ => Region::UnitedStates,
         }
     }
     pub fn as_str(self) -> &'static str {
         match self {
+            Region::UnitedStates => "us",
             Region::EnglandWales => "england-wales",
             Region::Scotland => "scotland",
             Region::NorthernIreland => "northern-ireland",
@@ -156,10 +160,36 @@ fn is_weekend(date: NaiveDate) -> bool {
     matches!(date.weekday(), Weekday::Sat | Weekday::Sun)
 }
 
-/// UK bank holidays for a region, with substitute days.
-/// Holidays on a weekday keep their date; any that fall at a weekend move,
+/// US federal holidays. Each shows on its real date (as printed US wall calendars do),
+/// not on the weekday it is "observed" when it lands on a weekend.
+pub fn us_holidays(y: i32) -> Vec<(NaiveDate, String)> {
+    let mut v = vec![
+        (d(y, 1, 1), "New Year's Day".to_string()),
+        (nth_weekday(y, 1, Weekday::Mon, 3), "Martin Luther King Jr. Day".to_string()),
+        (nth_weekday(y, 2, Weekday::Mon, 3), "Presidents' Day".to_string()),
+        (last_weekday(y, 5, Weekday::Mon), "Memorial Day".to_string()),
+        (d(y, 7, 4), "Independence Day".to_string()),
+        (nth_weekday(y, 9, Weekday::Mon, 1), "Labor Day".to_string()),
+        (nth_weekday(y, 10, Weekday::Mon, 2), "Columbus Day".to_string()),
+        (d(y, 11, 11), "Veterans Day".to_string()),
+        (nth_weekday(y, 11, Weekday::Thu, 4), "Thanksgiving".to_string()),
+        (d(y, 12, 25), "Christmas Day".to_string()),
+    ];
+    // Juneteenth became a federal holiday in 2021.
+    if y >= 2021 {
+        v.push((d(y, 6, 19), "Juneteenth".to_string()));
+    }
+    v.sort_by_key(|(dt, _)| *dt);
+    v
+}
+
+/// Holidays for a region: US federal holidays, or UK bank holidays with substitute days.
+/// UK: holidays on a weekday keep their date; any that fall at a weekend move,
 /// in order, to the next weekday that is not already a holiday.
 pub fn bank_holidays(y: i32, region: Region) -> Vec<(NaiveDate, String)> {
+    if region == Region::UnitedStates {
+        return us_holidays(y);
+    }
     let e = easter(y);
     // (date, name, substitutable)
     let mut fixed: Vec<(NaiveDate, &str, bool)> = vec![(d(y, 1, 1), "New Year's Day", true)];
@@ -213,8 +243,26 @@ pub fn bank_holidays(y: i32, region: Region) -> Vec<(NaiveDate, String)> {
     out
 }
 
-pub fn extras(y: i32) -> Vec<(NaiveDate, String)> {
+/// Well-known days that aren't public holidays, for the region's calendar.
+pub fn extras(y: i32, region: Region) -> Vec<(NaiveDate, String)> {
     let e = easter(y);
+    if region == Region::UnitedStates {
+        let mut v = vec![
+            (d(y, 2, 2), "Groundhog Day".to_string()),
+            (d(y, 2, 14), "Valentine's Day".to_string()),
+            (nth_weekday(y, 3, Weekday::Sun, 2), "Daylight saving begins".to_string()),
+            (d(y, 3, 17), "St. Patrick's Day".to_string()),
+            (e, "Easter Sunday".to_string()),
+            (nth_weekday(y, 5, Weekday::Sun, 2), "Mother's Day".to_string()),
+            (nth_weekday(y, 6, Weekday::Sun, 3), "Father's Day".to_string()),
+            (d(y, 10, 31), "Halloween".to_string()),
+            (nth_weekday(y, 11, Weekday::Sun, 1), "Daylight saving ends".to_string()),
+            (d(y, 12, 24), "Christmas Eve".to_string()),
+            (d(y, 12, 31), "New Year's Eve".to_string()),
+        ];
+        v.sort_by_key(|(dt, _)| *dt);
+        return v;
+    }
     let mut v = vec![
         (d(y, 2, 14), "Valentine's Day".to_string()),
         (e - Duration::days(47), "Pancake Day".to_string()),
@@ -285,7 +333,7 @@ pub fn year_events(year: i32, dates: &[KeyDate], holidays: bool, region: Region,
         }
     }
     if show_extras {
-        for (dt, name) in extras(year) {
+        for (dt, name) in extras(year, region) {
             map.entry((dt.month(), dt.day())).or_default().push(DayEvent { id: None, label: name, kind: Kind::Extra, colour: None });
         }
     }
@@ -403,12 +451,68 @@ mod tests {
 
     #[test]
     fn extras_2027() {
-        let x: Vec<_> = extras(2027).into_iter().map(|(d, n)| (d.format("%Y-%m-%d").to_string(), n)).collect();
+        let x: Vec<_> = extras(2027, Region::EnglandWales).into_iter().map(|(d, n)| (d.format("%Y-%m-%d").to_string(), n)).collect();
         assert!(has(&x, "2027-03-07", "Mother's Day"));
         assert!(has(&x, "2027-03-28", "Clocks go forward"));
         assert!(has(&x, "2027-06-20", "Father's Day"));
         assert!(has(&x, "2027-10-31", "Clocks go back"));
         assert!(has(&x, "2027-02-09", "Pancake Day"));
+    }
+
+    fn us(y: i32) -> Vec<(String, String)> {
+        us_holidays(y).into_iter().map(|(d, n)| (d.format("%Y-%m-%d").to_string(), n)).collect()
+    }
+
+    #[test]
+    fn us_holidays_2027() {
+        // OPM federal holiday schedule for 2027 (actual dates)
+        let l = us(2027);
+        assert!(has(&l, "2027-01-01", "New Year's Day"));
+        assert!(has(&l, "2027-01-18", "Martin Luther King Jr. Day"));
+        assert!(has(&l, "2027-02-15", "Presidents' Day"));
+        assert!(has(&l, "2027-05-31", "Memorial Day"));
+        assert!(has(&l, "2027-06-19", "Juneteenth")); // a Saturday: still printed on the 19th
+        assert!(has(&l, "2027-07-04", "Independence Day"));
+        assert!(has(&l, "2027-09-06", "Labor Day"));
+        assert!(has(&l, "2027-10-11", "Columbus Day"));
+        assert!(has(&l, "2027-11-11", "Veterans Day"));
+        assert!(has(&l, "2027-11-25", "Thanksgiving"));
+        assert!(has(&l, "2027-12-25", "Christmas Day"));
+        assert_eq!(l.len(), 11);
+        // none of the UK days
+        assert!(!l.iter().any(|(_, n)| n.contains("Bank holiday") || n == "Boxing Day" || n == "Good Friday"));
+    }
+
+    #[test]
+    fn us_holidays_2026_and_juneteenth_start() {
+        let l = us(2026);
+        assert!(has(&l, "2026-11-26", "Thanksgiving"));
+        assert!(has(&l, "2026-09-07", "Labor Day"));
+        assert!(has(&l, "2026-05-25", "Memorial Day"));
+        assert!(has(&l, "2026-01-19", "Martin Luther King Jr. Day"));
+        assert!(!us(2020).iter().any(|(_, n)| n == "Juneteenth"));
+        assert_eq!(us(2020).len(), 10);
+    }
+
+    #[test]
+    fn us_extras_2027() {
+        let x: Vec<_> = extras(2027, Region::UnitedStates).into_iter().map(|(d, n)| (d.format("%Y-%m-%d").to_string(), n)).collect();
+        assert!(has(&x, "2027-03-14", "Daylight saving begins"));
+        assert!(has(&x, "2027-11-07", "Daylight saving ends"));
+        assert!(has(&x, "2027-05-09", "Mother's Day")); // second Sunday of May, not Mothering Sunday
+        assert!(has(&x, "2027-06-20", "Father's Day"));
+        assert!(has(&x, "2027-03-28", "Easter Sunday"));
+        assert!(has(&x, "2027-03-17", "St. Patrick's Day"));
+        assert!(!x.iter().any(|(_, n)| n == "Pancake Day" || n == "Bonfire Night" || n.starts_with("Clocks")));
+    }
+
+    #[test]
+    fn region_defaults_to_us() {
+        assert_eq!(Region::parse(""), Region::UnitedStates);
+        assert_eq!(Region::parse("us"), Region::UnitedStates);
+        assert_eq!(Region::parse("scotland"), Region::Scotland);
+        assert_eq!(Region::parse("england-wales"), Region::EnglandWales);
+        assert_eq!(Region::UnitedStates.as_str(), "us");
     }
 
     #[test]

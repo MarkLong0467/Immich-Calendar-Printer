@@ -155,7 +155,7 @@
 
 				<details class="dates">
 					<summary>
-						<b>{count(family, 'family date', 'family dates')}{holidays ? ` and ${count(holidays, 'bank holiday', 'bank holidays')}` : ''}</b>
+						<b>{count(family, 'family date', 'family dates')}{holidays ? ` and ${count(holidays, 'holiday', 'holidays')}` : ''}</b>
 						<span class="read">Read them through</span>
 					</summary>
 					{#each months as m (m.name)}

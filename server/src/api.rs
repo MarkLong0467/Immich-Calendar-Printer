@@ -477,7 +477,9 @@ pub async fn create_project(State(st): State<AppState>, _u: CurrentUser, Json(b)
     let id = state::new_id();
     let name = b.name.filter(|n| !n.trim().is_empty()).unwrap_or_else(|| format!("{year} calendar"));
     let ts = state::now();
-    sqlx::query("INSERT INTO project(id, name, year, title, created_at, updated_at) VALUES(?,?,?,?,?,?)").bind(&id).bind(name.trim()).bind(year).bind("Our family").bind(&ts).bind(&ts).execute(&st.db).await?;
+    // US calendars start the week on Sunday; the UK ones on Monday.
+    let week_start: i64 = if region(&st).await == Region::UnitedStates { 0 } else { 1 };
+    sqlx::query("INSERT INTO project(id, name, year, title, week_start, created_at, updated_at) VALUES(?,?,?,?,?,?,?)").bind(&id).bind(name.trim()).bind(year).bind("Our family").bind(week_start).bind(&ts).bind(&ts).execute(&st.db).await?;
     Ok(Json(project_json(&st, &id).await?))
 }
 

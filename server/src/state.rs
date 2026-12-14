@@ -15,8 +15,28 @@ use tokio::sync::{mpsc, Semaphore};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AuthMode {
+    /// Sign in with an Immich email and password only.
     Immich,
+    /// Paste an Immich API key only.
     ApiKey,
+    /// Both options on the sign-in page (the default).
+    Both,
+}
+
+impl AuthMode {
+    pub fn allows_password(self) -> bool {
+        matches!(self, AuthMode::Immich | AuthMode::Both)
+    }
+    pub fn allows_key(self) -> bool {
+        matches!(self, AuthMode::ApiKey | AuthMode::Both)
+    }
+    pub fn as_str(self) -> &'static str {
+        match self {
+            AuthMode::Immich => "immich",
+            AuthMode::ApiKey => "apikey",
+            AuthMode::Both => "both",
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -36,7 +56,12 @@ impl Config {
         Config {
             data_dir: PathBuf::from(env("DATA_DIR").unwrap_or_else(|| "/data".into())),
             port: env("PORT").and_then(|p| p.parse().ok()).unwrap_or(8080),
-            auth_mode: if env("AUTH_MODE").as_deref() == Some("apikey") { AuthMode::ApiKey } else { AuthMode::Immich },
+            // AUTH_MODE: "both" (default), "apikey" (key only) or "immich" (email and password only)
+            auth_mode: match env("AUTH_MODE").as_deref() {
+                Some("apikey") => AuthMode::ApiKey,
+                Some("immich") | Some("password") => AuthMode::Immich,
+                _ => AuthMode::Both,
+            },
             immich_url_prefill: env("IMMICH_URL"),
             allowed_users: env("ALLOWED_IMMICH_USERS")
                 .map(|s| s.split(',').map(|e| e.trim().to_lowercase()).filter(|e| !e.is_empty()).collect())
