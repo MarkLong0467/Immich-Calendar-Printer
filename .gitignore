@@ -1,0 +1,15 @@
+server/target/
+web/node_modules/
+web/.svelte-kit/
+data/
+secrets/
+*.db
+*.tar.gz
+
+# Private notes and tooling
+/CLAUDE.md
+/HANDOVER.md
+/.claude/
+/.impeccable/
+/deploy/
+/prototype/

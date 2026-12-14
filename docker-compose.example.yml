@@ -1,0 +1,30 @@
+# Example — copy to docker-compose.yml and adjust.
+services:
+  kinfolio:
+    image: ghcr.io/rexeh/kinfolio:latest
+    container_name: kinfolio
+    restart: unless-stopped
+    ports:
+      - "8095:8080"            # or remove and expose through your reverse proxy
+    environment:
+      TZ: Europe/London
+      APP_BASE_URL: https://calendar.home.example   # https:// makes cookies Secure
+      # IMMICH_URL: http://immich_server:2283       # optional; set it on the setup screen instead
+      # ALLOWED_IMMICH_USERS: you@example.com,partner@example.com
+      SECRET_KEY_FILE: /run/secrets/secret_key
+    secrets:
+      - secret_key
+    volumes:
+      - ./data:/data           # must be writable by uid 65532 (distroless nonroot)
+    networks:
+      - immich
+    mem_limit: 1g              # a ceiling for big PDFs; it idles at about 5 MB
+
+secrets:
+  secret_key:
+    file: ./secrets/secret_key.txt   # create with: openssl rand -hex 32 > secrets/secret_key.txt
+
+networks:
+  immich:
+    external: true
+    name: immich_default       # check with: docker network ls
