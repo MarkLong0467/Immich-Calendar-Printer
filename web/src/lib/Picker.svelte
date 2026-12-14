@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { api, errorText, MONTHS, type Asset } from './api';
 
 	let { year, page, slot = null, onpick, onclose }: { year: number; page: number; slot?: number | null; onpick: (a: Asset) => void; onclose: () => void } = $props();
@@ -19,12 +20,32 @@
 	let next = $state<number | null>(null);
 	let loading = $state(false);
 	let error = $state('');
+	let more = $state<HTMLDivElement>();
+	let latest = 0; // only the newest request may change the list
+	let jumping = $state(false); // loading everything so we can land on the last photo
 
 	$effect(() => {
 		dlg.showModal();
 		api<typeof albums>('/immich/albums').then((a) => (albums = a.sort((x, y) => x.name.localeCompare(y.name)))).catch(() => {});
 		api<typeof people>('/immich/people').then((p) => (people = p.sort((x, y) => x.name.localeCompare(y.name)))).catch(() => {});
 		search(1);
+	});
+
+	// Load the next batch as the bottom of the list comes near. The observer is rebuilt after
+	// every load, so it carries on by itself while the bottom is still in view.
+	$effect(() => {
+		if (!more || !next || loading || error || jumping) return;
+		const p = next;
+		const io = new IntersectionObserver(
+			(seen) => {
+				if (!seen.some((e) => e.isIntersecting)) return;
+				io.disconnect();
+				search(p);
+			},
+			{ root: dlg, rootMargin: '0px 0px 900px 0px' }
+		);
+		io.observe(more);
+		return () => io.disconnect();
 	});
 
 	function range(): { taken_after?: string; taken_before?: string } {
@@ -34,24 +55,55 @@
 	}
 
 	async function search(p: number) {
+		const mine = ++latest;
 		loading = true;
 		error = '';
+		if (p === 1) {
+			next = null;
+			jumping = false;
+		}
 		try {
 			const body = words.trim() ? { query: words, page: p } : { album_id: albumId || null, person_id: personId || null, ...range(), page: p };
 			const r = await api<{ items: Asset[]; next_page: number | null }>('/immich/search', { body });
-			items = p === 1 ? r.items : [...items, ...r.items];
+			if (mine !== latest) return; // the filters changed while this was on its way
+			if (p === 1) {
+				items = r.items;
+				dlg.scrollTop = 0;
+			} else {
+				const have = new Set(items.map((a) => a.id));
+				items = [...items, ...r.items.filter((a) => !have.has(a.id))];
+			}
 			next = r.next_page;
 		} catch (e) {
-			error = errorText(e);
+			if (mine === latest) error = errorText(e);
 		} finally {
-			loading = false;
+			if (mine === latest) loading = false;
+		}
+	}
+
+	// The list only holds what has been loaded, so fetch the rest first, then scroll to the end.
+	async function toBottom() {
+		if (jumping) {
+			jumping = false; // pressed again: stop
+			return;
+		}
+		jumping = true;
+		while (jumping && next && !error) {
+			if (loading) await new Promise((r) => setTimeout(r, 100));
+			else await search(next);
+		}
+		const arrived = jumping && !error;
+		jumping = false;
+		if (arrived) {
+			await tick();
+			dlg.scrollTop = dlg.scrollHeight;
 		}
 	}
 
 	const takenOn = (a: Asset) => (a.taken ? new Date(a.taken).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 </script>
 
-<dialog bind:this={dlg} onclose={onclose} aria-labelledby="picker-title">
+<dialog bind:this={dlg} onclose={() => ((jumping = false), onclose())} aria-labelledby="picker-title">
 	<div class="dialog-head">
 		<h3 id="picker-title">Choose {slot === null ? 'a photo' : `photo ${slot + 1}`} for {page === 0 ? 'the cover' : MONTHS[page - 1]}</h3>
 		<button class="quiet" onclick={() => dlg.close()}>Close</button>
@@ -107,10 +159,16 @@
 	{#if !loading && !items.length && !error}
 		<p class="small">No photos match. Try another month, a different year, or "Any album".</p>
 	{/if}
-	<div class="actions">
-		{#if next}<button onclick={() => search(next!)} disabled={loading}>Show more</button>{/if}
+	<div class="actions" bind:this={more}>
 		{#if loading}<span class="small">Loading…</span>{/if}
+		{#if error && next && !loading}<button onclick={() => search(next!)}>Try again</button>{/if}
 	</div>
+	{#if items.length}
+		<div class="jump">
+			<button type="button" onclick={() => ((jumping = false), (dlg.scrollTop = 0))}>↑ Top</button>
+			<button type="button" onclick={toBottom}>{jumping ? `Loading all… ${items.length} so far (stop)` : '↓ Bottom'}</button>
+		</div>
+	{/if}
 </dialog>
 
 <style>
@@ -123,4 +181,6 @@
 	.ph:hover { outline: 3px solid var(--coral); }
 	.ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
 	.ph span { position: absolute; left: 4px; bottom: 4px; font-size: 11px; background: rgba(0, 0, 0, 0.55); color: #fff; padding: 1px 5px; border-radius: 4px; }
+	.jump { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: 8px; padding-top: 8px; pointer-events: none; }
+	.jump button { pointer-events: auto; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
 </style>
